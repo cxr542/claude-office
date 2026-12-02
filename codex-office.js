@@ -1,7 +1,7 @@
 'use strict';
 
 const statusText = {
-  working: '작업 중', waiting: '내 응답 필요', completed: '완료', aborted: '중단', unknown: '마지막 활동',
+  working: '작업 중', waiting: '내 응답 필요', completed: '완료', aborted: '중단', failed: '실패', unknown: '마지막 활동',
 };
 const activityText = {
   started: '작업 시작', completed: '작업 완료', aborted: '작업 중단', question: '사용자 응답 요청', answer: '응답 확인',
@@ -15,6 +15,7 @@ const localTime = new Intl.DateTimeFormat('ko-KR', {
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let pauseMotion = false;
 let tasks = [];
+let managedTasks = [];
 let chosen = null;
 let connection = '연결 중';
 
@@ -177,7 +178,13 @@ function drawJournal(task) {
 }
 
 function renderOffice() {
-  const sorted = [...tasks].sort(compareTasks);
+  const byId = new Map(tasks.map(task => [taskKey(task), task]));
+  for (const task of managedTasks) {
+    const key = taskKey(task);
+    const log = byId.get(key);
+    byId.set(key, { ...task, activity: log?.activity || [] });
+  }
+  const sorted = [...byId.values()].sort(compareTasks);
   const task = sorted.find(item => taskKey(item) === chosen) || sorted[0];
   const projects = new Map();
   for (const item of sorted) {
@@ -238,3 +245,17 @@ stream.onerror = () => {
   connection = '연결 끊김';
   renderOffice();
 };
+
+function updateOfficeManagedJobs(snapshot) {
+  const waiting = new Set(snapshot.requests.map(request => request.threadId));
+  const projects = new Map(snapshot.projects.map(project => [project.id, project]));
+  const status = { starting: 'working', working: 'working', stopping: 'working',
+    completed: 'completed', interrupted: 'aborted', failed: 'failed' };
+  managedTasks = snapshot.jobs.flatMap(job => {
+    const project = projects.get(job.projectId);
+    if (!project) return [];
+    return [{ source: 'local', id: job.id, project, updatedAt: job.updatedAt,
+      status: waiting.has(job.id) ? 'waiting' : status[job.status] || 'unknown' }];
+  });
+  renderOffice();
+}

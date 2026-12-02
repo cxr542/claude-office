@@ -1,0 +1,276 @@
+'use strict';
+
+const controlToken = document.querySelector('meta[name="office-control-token"]').content;
+const workPanel = officeNode('section', '', 'work-panel');
+workPanel.setAttribute('aria-labelledby', 'work-title');
+workPanel.innerHTML = `
+  <header class="work-header">
+    <h2 id="work-title">Codex 작업</h2>
+    <p id="work-notice" role="status"></p>
+  </header>
+  <div class="work-grid">
+    <section aria-labelledby="work-requests-title">
+      <h3 id="work-requests-title">내가 처리할 일</h3>
+      <div id="work-requests"></div>
+    </section>
+    <section aria-labelledby="work-start-title">
+      <h3 id="work-start-title">새 작업</h3>
+      <form id="work-start">
+        <label for="work-project">프로젝트</label>
+        <select id="work-project" required></select>
+        <label for="work-prompt">요청할 내용</label>
+        <textarea id="work-prompt" rows="3" maxlength="20000" required></textarea>
+        <button type="submit">작업 요청</button>
+      </form>
+    </section>
+    <section aria-labelledby="work-in-progress-title">
+      <h3 id="work-in-progress-title">사무실 작업</h3>
+      <p id="work-history-hint">사무실에서 시작한 작업이 여기에 표시돼요.</p>
+      <label id="work-history-label" for="work-history">작업 선택</label>
+      <select id="work-history" aria-labelledby="work-history-label"></select>
+      <div id="work-detail" hidden>
+        <p id="work-state" role="status"></p>
+        <div id="work-messages" role="region" aria-label="요청과 Codex 응답" tabindex="0"></div>
+        <button id="work-stop" type="button" hidden>작업 중단</button>
+        <form id="work-follow" hidden>
+          <label for="work-follow-prompt">후속 요청</label>
+          <textarea id="work-follow-prompt" rows="2" maxlength="20000" required></textarea>
+          <button type="submit">후속 요청 보내기</button>
+        </form>
+      </div>
+    </section>
+  </div>
+`;
+$('#app').before(workPanel);
+const projectSelect = $('#work-project');
+const historySelect = $('#work-history');
+const notice = $('#work-notice');
+const requestList = $('#work-requests');
+const messages = $('#work-messages');
+const followPrompt = $('#work-follow-prompt');
+const labels = {
+  saved: '저장된 작업', starting: '시작 중', working: '작업 중', stopping: '중단 중',
+  completed: '완료', failed: '실패', interrupted: '중단', disconnected: '연결 종료',
+};
+let selectedWork = null;
+let workState = { connection: 'offline', projects: [], jobs: [], requests: [] };
+let lostConnection = false;
+let sending = false;
+let refreshing = false;
+
+function setOptions(select, options, placeholder) {
+  const previous = select.value;
+  const signature = JSON.stringify(options);
+  if (select.dataset.options === signature) return;
+  select.dataset.options = signature;
+  select.replaceChildren(new Option(placeholder, ''), ...options.map(({ id, label }) => new Option(label, id)));
+  select.value = options.some(option => option.id === previous) ? previous : '';
+}
+
+async function control(path, data) {
+  const headers = { 'X-Office-Control': controlToken };
+  if (data) headers['Content-Type'] = 'application/json';
+  const response = await fetch(path, {
+    headers, signal: AbortSignal.timeout(data ? 45000 : 6000),
+    ...(data ? { method: 'POST', body: JSON.stringify({ ...data, key: crypto.randomUUID() }) } : {}),
+  });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.message || '응답을 받지 못했어요.');
+  return body;
+}
+
+async function refreshWork() {
+  if (refreshing) return;
+  refreshing = true;
+  try {
+    workState = await control('/office-control/state');
+    if (lostConnection && notice.textContent === '사무실에 연결할 수 없어요.') notice.textContent = '';
+    lostConnection = false;
+  } catch {
+    notice.textContent = '사무실에 연결할 수 없어요.';
+    lostConnection = true;
+  } finally {
+    refreshing = false;
+    renderWork();
+  }
+}
+
+async function submitWork(data, onSuccess) {
+  sending = true;
+  notice.textContent = '';
+  renderWork();
+  try {
+    const result = await control('/office-control/action', data);
+    onSuccess?.(result);
+  } catch (error) {
+    notice.textContent = error.message;
+  } finally {
+    sending = false;
+    await refreshWork();
+    renderWork();
+  }
+}
+
+function showWork(id) {
+  if (selectedWork !== id) followPrompt.value = '';
+  selectedWork = id;
+  renderWork();
+}
+
+function requestCard(request) {
+  const card = officeNode('article', '', 'work-request');
+  card.dataset.id = request.id;
+  const job = workState.jobs.find(item => item.id === request.threadId);
+  const project = workState.projects.find(item => item.id === job?.projectId);
+  const button = officeNode('button', project?.name || '작업으로 이동', 'work-link');
+  button.type = 'button';
+  button.onclick = () => showWork(request.threadId);
+  card.append(button, officeNode('h4', request.kind === 'question' ? '질문' : request.title));
+  if (request.reason) card.append(officeNode('p', request.reason));
+  if (request.details?.length) card.append(officeNode('pre', request.details.join('\n')));
+  if (request.kind === 'unsupported') {
+    card.append(officeNode('p', request.method));
+    const stop = officeNode('button', '이 작업 중단');
+    stop.type = 'button';
+    stop.onclick = () => submitWork({ action: 'interrupt', threadId: request.threadId });
+    card.append(stop);
+    return card;
+  }
+  const form = officeNode('form');
+  const fields = officeNode('fieldset');
+  fields.append(officeNode('legend', request.kind === 'approval' ? '승인 결정' : '질문 답변', 'work-visually-hidden'));
+  const send = data => submitWork({ action: 'respond', threadId: request.threadId, requestId: request.id, ...data });
+  if (request.kind === 'approval') {
+    const actions = officeNode('div', '', 'work-actions');
+    for (const [allowed, decision, label] of [[request.allow, 'accept', '이번만 승인'], [request.deny, 'decline', '거절']]) {
+      if (!allowed) continue;
+      const action = officeNode('button', label);
+      action.type = 'button';
+      action.onclick = () => send({ decision });
+      actions.append(action);
+    }
+    if (actions.children.length) fields.append(actions);
+    else fields.append(officeNode('p', '이번만 승인하거나 거절할 수 없는 요청이에요. 작업 상세에서 중단할 수 있어요.'));
+  } else {
+    const inputs = new Map();
+    for (const question of request.questions) {
+      const group = officeNode('fieldset');
+      group.append(officeNode('legend', question.question));
+      const selector = question.choices.length ? document.createElement('select') : null;
+      const alternative = question.freeText && !question.secret ? '직접 입력' : '보안 입력';
+      const input = question.freeText || question.secret ? document.createElement('input') : null;
+      if (selector) {
+        selector.setAttribute('aria-label', `${question.header || question.question} 선택`);
+        selector.required = true;
+        selector.append(new Option('선택하세요', ''), ...question.choices.map((option, index) =>
+          new Option(option.description ? `${option.label} · ${option.description}` : option.label, String(index))));
+        if (question.freeText) selector.append(new Option(alternative, 'other'));
+        group.append(selector);
+      }
+      if (input) {
+        input.type = question.secret ? 'password' : 'text';
+        input.maxLength = 4000;
+        input.autocomplete = 'off';
+        const label = officeNode('label', `${question.header || question.question} ${alternative}`);
+        label.append(input);
+        function visibility() {
+          label.hidden = Boolean(selector && selector.value !== 'other');
+          input.required = !label.hidden;
+        }
+        selector?.addEventListener('change', visibility);
+        visibility();
+        group.append(label);
+      }
+      inputs.set(question.id, () => selector && selector.value !== 'other'
+        ? question.choices[Number(selector.value)].label : input.value);
+      fields.append(group);
+    }
+    const submit = officeNode('button', '답변 보내기');
+    submit.type = 'submit';
+    fields.append(submit);
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      if (fields.disabled) return;
+      void send({ answers: Object.fromEntries([...inputs].map(([id, read]) => [id, read()])) }).then(() => {
+        for (const input of form.querySelectorAll('input[type=password]')) input.value = '';
+      });
+    });
+  }
+  form.append(fields);
+  card.append(form);
+  return card;
+}
+
+function renderWork() {
+  const cannotAct = sending || lostConnection;
+  setOptions(projectSelect, workState.projects.map(project => ({ id: project.id, label: project.name })), '프로젝트 선택');
+  $('#work-start').querySelector('button').disabled = cannotAct || !workState.projects.length;
+  $('#work-history-hint').textContent = workState.setupMessage || (workState.projects.length
+    ? '사무실에서 시작한 작업을 선택할 수 있어요.' : '~/.codex/office/projects.json에 프로젝트 폴더를 등록해 주세요.');
+  const job = workState.jobs.find(item => item.id === selectedWork);
+  setOptions(historySelect, workState.jobs.map(item => {
+    const project = workState.projects.find(entry => entry.id === item.projectId);
+    const title = item.messages.find(message => message.role === 'user')?.text.trim().slice(0, 42);
+    return { id: item.id, label: [project?.name, title || item.id.slice(-8), labels[item.status]].filter(Boolean).join(' · ') };
+  }), '작업 선택');
+  historySelect.value = job?.id || '';
+  $('#work-detail').hidden = !job;
+  if (job) {
+    const stateLabel = labels[job.status] || '상태 확인 중';
+    if ($('#work-state').textContent !== stateLabel) $('#work-state').textContent = stateLabel;
+    const signature = JSON.stringify(job.messages);
+    if (messages.dataset.messages !== signature) {
+      const follow = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 24;
+      messages.dataset.messages = signature;
+      messages.replaceChildren(...job.messages.map(message => {
+        const row = officeNode('article');
+        row.append(officeNode('strong', message.role === 'user' ? '내 요청' : 'Codex'), officeNode('p', message.text));
+        return row;
+      }));
+      if (follow) messages.scrollTop = messages.scrollHeight;
+    }
+    const active = ['starting', 'working', 'stopping'].includes(job.status);
+    $('#work-stop').hidden = !active;
+    $('#work-stop').disabled = cannotAct || job.status !== 'working' || workState.connection !== 'ready';
+    $('#work-follow').hidden = active;
+    $('#work-follow').querySelector('button').disabled = cannotAct;
+  }
+  const requestIds = new Set(workState.requests.map(request => request.id));
+  for (const card of requestList.querySelectorAll('[data-id]')) if (!requestIds.has(card.dataset.id)) card.remove();
+  requestList.querySelector('.work-empty')?.remove();
+  for (const request of workState.requests) {
+    let card = [...requestList.children].find(item => item.dataset.id === request.id);
+    if (!card) {
+      card = requestCard(request);
+      requestList.append(card);
+    }
+    const fields = card.querySelector('fieldset');
+    if (fields) fields.disabled = cannotAct || request.sending || workState.connection !== 'ready';
+    else if (request.kind === 'unsupported') card.lastElementChild.disabled = cannotAct || workState.connection !== 'ready';
+  }
+  if (!workState.requests.length) requestList.append(officeNode('p', lostConnection ? '연결이 끊겼어요.' : '대기 중인 질문과 승인이 없어요.', 'work-empty'));
+  updateOfficeManagedJobs(workState);
+}
+
+$('#work-start').addEventListener('submit', event => {
+  event.preventDefault();
+  if (sending || lostConnection) return;
+  const prompt = $('#work-prompt');
+  void submitWork({ action: 'start', projectId: projectSelect.value, prompt: prompt.value }, result => {
+    prompt.value = '';
+    showWork(result.id);
+  });
+});
+historySelect.addEventListener('change', () => {
+  showWork(historySelect.value);
+  const job = workState.jobs.find(item => item.id === selectedWork);
+  if (job?.status === 'saved' || job?.status === 'disconnected') void submitWork({ action: 'open', threadId: selectedWork });
+});
+$('#work-follow').addEventListener('submit', event => {
+  event.preventDefault();
+  if (sending || lostConnection) return;
+  void submitWork({ action: 'followup', threadId: selectedWork, prompt: followPrompt.value }, () => { followPrompt.value = ''; });
+});
+$('#work-stop').onclick = () => submitWork({ action: 'interrupt', threadId: selectedWork });
+void refreshWork();
+setInterval(refreshWork, 1000);

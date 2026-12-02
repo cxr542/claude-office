@@ -4,21 +4,31 @@ const http = require('node:http');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { randomBytes, timingSafeEqual } = require('node:crypto');
+const { createOfficeWork, WorkError } = require('./office-work');
 const { createCodexCollector } = require('./codex-activity');
 
 function startCodexOffice() {
   const port = Number(process.env.PORT || 4778);
-  const root = process.env.CODEX_SESSIONS_DIR || path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'sessions');
+  const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+  const root = process.env.CODEX_SESSIONS_DIR || path.join(codexHome, 'sessions');
+  const work = createOfficeWork({
+    home: process.env.CODEX_OFFICE_HOME || path.join(codexHome, 'office'),
+    executable: process.env.CODEX_OFFICE_CODEX_BIN || 'codex',
+  });
+  const token = randomBytes(32).toString('hex');
   const collect = createCodexCollector(root);
   const html = fs.readFileSync(path.join(__dirname, 'office.html'), 'utf8')
     .replaceAll(/^<link [^\n]*https:\/\/fonts\.googleapis\.com[^\n]*>\n/gm, '')
     .replace('</head>', '<link rel="stylesheet" href="/codex-office.css">\n</head>')
+    .replace('</head>', `<meta name="office-control-token" content="${token}">\n</head>`)
     .replace('<body>', '<body data-codex-office>')
-    .replace('</body>', '<script src="/codex-office.js"></script>\n</body>');
+    .replace('</body>', '<script src="/codex-office.js"></script>\n<script src="/office-work-ui.js"></script>\n</body>');
   const assets = new Map([
     ['/', ['text/html', html]],
     ['/index.html', ['text/html', html]],
     ['/codex-office.js', ['text/javascript', fs.readFileSync(path.join(__dirname, 'codex-office.js'))]],
+    ['/office-work-ui.js', ['text/javascript', fs.readFileSync(path.join(__dirname, 'office-work-ui.js'))]],
     ['/codex-office.css', ['text/css', fs.readFileSync(path.join(__dirname, 'codex-office.css'))]],
   ]);
   const clients = new Set();
@@ -39,6 +49,48 @@ function startCodexOffice() {
     }
   }
 
+  function json(res, status, data) {
+    res.writeHead(status, { ...headers, 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(data));
+  }
+
+  async function handleControl(req, res, url, host) {
+    const provided = req.headers['x-office-control'];
+    if (typeof provided !== 'string' || !/^[0-9a-f]{64}$/.test(provided) ||
+        !timingSafeEqual(Buffer.from(provided), Buffer.from(token)) ||
+        (req.headers.origin && req.headers.origin !== `http://${host}`) ||
+        (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
+      json(res, 403, { message: '이 Mac의 사무실 페이지에서만 이용할 수 있어요.' });
+      return;
+    }
+    if (url === '/office-control/state' && req.method === 'GET') {
+      json(res, 200, work.snapshot());
+      return;
+    }
+    if (url !== '/office-control/action' || req.method !== 'POST' || req.headers.origin !== `http://${host}` ||
+        req.headers['content-type'] !== 'application/json') {
+      json(res, 405, { message: '지원하지 않는 요청이에요.' });
+      return;
+    }
+    try {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > 128 * 1024) {
+          json(res, 413, { message: '입력 내용이 너무 길어요.' });
+          return;
+        }
+        chunks.push(chunk);
+      }
+      const data = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      json(res, 200, await work.action(data));
+    } catch (error) {
+      if (error instanceof WorkError) json(res, error.status, { message: error.message });
+      else if (error instanceof SyntaxError) json(res, 400, { message: '요청 형식을 확인해 주세요.' });
+      else json(res, 503, { message: 'Codex가 요청을 처리하지 못했어요. 작업 상태를 확인해 주세요.' });
+    }
+  }
+
   const server = http.createServer((req, res) => {
     const address = server.address();
     const host = req.headers.host;
@@ -46,11 +98,15 @@ function startCodexOffice() {
       res.writeHead(403, headers).end();
       return;
     }
+    const url = req.url.split('?')[0];
+    if (url.startsWith('/office-control/')) {
+      void handleControl(req, res, url, host);
+      return;
+    }
     if (req.method !== 'GET') {
       res.writeHead(405, { ...headers, Allow: 'GET' }).end();
       return;
     }
-    const url = req.url.split('?')[0];
     if (url === '/events') {
       if ((req.headers.origin && req.headers.origin !== `http://${host}`) ||
           ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) {
@@ -84,6 +140,13 @@ function startCodexOffice() {
       send(frame);
     }
     setTimeout(scan, 2000);
+  }
+
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {
+      work.stop();
+      process.exit(0);
+    });
   }
 
   server.on('error', error => {

@@ -187,3 +187,166 @@
     align-items: center;
   }
 }
+
+.work-panel {
+  margin: 14px;
+  padding: clamp(14px, 2vw, 24px);
+  background: #fff;
+  border-radius: 16px;
+  color: #282d58;
+}
+
+.work-header,
+.work-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.work-panel :is(h2, h3, h4, p, pre) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.work-header {
+  margin-bottom: 12px;
+}
+
+.work-header h2 {
+  font-size: 19px;
+}
+
+#work-notice {
+  color: #8b430e;
+}
+
+.work-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .85fr) minmax(0, 1.25fr);
+  gap: 12px;
+}
+
+.work-grid > section {
+  min-width: 0;
+  border-radius: 12px;
+  border: 1px solid #e1e2f3;
+  padding: 14px;
+}
+
+.work-grid h3 {
+  font-size: 15px;
+  margin-bottom: 8px;
+}
+
+.work-panel :is(form, fieldset, #work-detail, #work-requests, .work-request) {
+  display: grid;
+  gap: 8px;
+}
+
+.work-panel fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.work-panel :is(label, legend) {
+  display: block;
+  font-weight: 600;
+}
+
+.work-panel :is(input, select, textarea) {
+  width: 100%;
+  min-height: 38px;
+  font: inherit;
+  color: inherit;
+  background: #fafaff;
+  padding: 7px 9px;
+  border: 1px solid #a9acd2;
+  border-radius: 8px;
+}
+
+.work-panel textarea {
+  resize: vertical;
+}
+
+.work-panel button {
+  width: fit-content;
+  min-height: 38px;
+  background: #3d4291;
+  color: #fff;
+  border: 1px solid #3d4291;
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.work-panel button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.work-panel .work-link {
+  padding: 0;
+  color: #3d4291;
+  background: transparent;
+  border: 0;
+  min-height: 24px;
+  text-decoration: underline;
+}
+
+.work-request {
+  border: 1px solid #e1e2f3;
+  border-radius: 8px;
+  background: #fafaff;
+  padding: 10px;
+}
+
+.work-panel pre,
+#work-messages p {
+  white-space: pre-wrap;
+}
+
+.work-panel pre {
+  max-height: 15rem;
+  overflow: auto;
+}
+
+#work-history-label,
+#work-detail {
+  margin-top: 8px;
+}
+
+#work-messages {
+  max-height: 16rem;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+}
+
+#work-messages article {
+  background: #f3f4fc;
+  border-radius: 8px;
+  padding: 8px;
+}
+
+@media (max-width: 850px) {
+  .work-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+body[data-codex-office] {
+  height: auto;
+  min-height: 100vh;
+}
+
+.work-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
