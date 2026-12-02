@@ -23,7 +23,7 @@ workPanel.innerHTML = `
     <h2 id="work-title">Codex 작업</h2>
     <p id="work-notice" role="status"></p>
     <section class="work-usage" aria-label="Codex 남은 사용량">
-      <span>CodexBar · 남은 사용량</span>
+      <div class="work-usage-heading"><strong>남은 사용량</strong><span>CodexBar</span></div>
       <dl>
         <div><dt>5시간</dt><dd id="work-usage-five">—</dd></div>
         <div><dt>주간</dt><dd id="work-usage-weekly">—</dd></div>
@@ -330,16 +330,39 @@ $('#work-stop').onclick = () => submitWork({ action: 'interrupt', threadId: sele
 void refreshWork();
 setInterval(refreshWork, 1000);
 
+const usageResetTime = new Intl.DateTimeFormat('ko-KR', {
+  month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
 document.addEventListener('office-usage', event => {
   const usage = event.detail || {};
+  const status = $('#work-usage-status');
+  status.textContent = {
+    loading: '조회 중', missing: 'CodexBar 연결 없음',
+    unavailable: '현재 사용량을 읽을 수 없어요.', offline: '사무실 연결 끊김',
+  }[usage.status] || '';
+  status.hidden = !status.textContent;
+
   for (const [key, id] of [['fiveHour', '#work-usage-five'], ['weekly', '#work-usage-weekly']]) {
     const limit = usage[key];
     const value = $(id);
-    value.replaceChildren(document.createTextNode(limit ? `${limit.remaining}%` : '—'));
-    if (limit?.resetsAt) value.append(officeNode('small', `${displayTime(limit.resetsAt)} 초기화`));
+    if (!limit) {
+      value.replaceChildren(officeNode('span', usage.status === 'ready' ? '정보 없음' : '—', 'work-usage-empty'));
+      continue;
+    }
+    const number = officeNode('span', String(limit.remaining), 'work-usage-value');
+    number.append(officeNode('small', '%'));
+    const meter = officeNode('meter', '', 'work-usage-meter');
+    meter.max = 100;
+    meter.value = limit.remaining;
+    meter.low = 20;
+    meter.optimum = 100;
+    meter.setAttribute('aria-hidden', 'true');
+    value.replaceChildren(number, meter);
+    if (limit.resetsAt) {
+      const reset = officeNode('time', `${usageResetTime.format(limit.resetsAt)} 초기화`);
+      reset.dateTime = new Date(limit.resetsAt).toISOString();
+      value.append(reset);
+    }
   }
-  $('#work-usage-status').textContent = {
-    loading: '조회 중', missing: '이 Mac에서 CodexBar를 찾을 수 없어요.',
-    unavailable: '현재 사용량을 읽을 수 없어요.', offline: '사무실 연결 끊김',
-  }[usage.status] || (usage.fiveHour && usage.weekly ? '' : '—는 CodexBar에 값이 없는 항목이에요.');
 });
