@@ -1,0 +1,176 @@
+[data-codex-office] #app {
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr) minmax(13rem, 18rem);
+}
+
+[data-codex-office] [hidden] {
+  display: none !important;
+}
+
+[data-codex-office] #rail {
+  gap: 10px;
+  overflow: auto;
+  background: #fff;
+  border-radius: 16px;
+  padding: 16px;
+}
+
+.codex-office-name {
+  color: #282d58;
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+
+[data-codex-office] #rail h2 {
+  color: #545977;
+  font-size: 13px;
+  margin: 0;
+}
+
+[data-codex-office] #stack,
+.office-sessions,
+.office-history {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+[data-codex-office] #rail button {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  text-align: start;
+  background: #f7f7fc;
+  color: #282d58;
+  border: 1px solid #e1e2f3;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  min-height: 44px;
+}
+
+[data-codex-office] #rail button[aria-current="true"] {
+  border-color: #686ac0;
+  background: #ececff;
+}
+
+[data-codex-office] #rail small {
+  color: #545977;
+  font-size: 11px;
+}
+
+[data-codex-office] .needs-answer small,
+[data-codex-office] .needs-answer strong {
+  color: #8b430e;
+}
+
+[data-codex-office] #tools .office-motion {
+  width: auto;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+.office-connection {
+  margin: 0 0 0 auto;
+  color: #545977;
+  background: #fff;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.office-connection.connected {
+  color: #166345;
+}
+
+[data-codex-office] #right {
+  display: flex;
+}
+
+.office-history li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid #e1e2f3;
+}
+
+.office-history time {
+  color: #545977;
+  font-size: 11px;
+}
+
+.office-task-link {
+  display: inline-block;
+  margin-bottom: 10px;
+}
+
+[data-codex-office] :focus-visible {
+  outline: 2px solid #5359a8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 920px) {
+  [data-codex-office] #app {
+    grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+    grid-template-rows: minmax(26rem, 62vh) auto;
+    height: auto;
+  }
+
+  [data-codex-office] #right {
+    grid-column: 1 / -1;
+    max-height: 25rem;
+  }
+}
+
+@media (max-width: 580px) {
+  [data-codex-office] #app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(22rem, 55vh) auto;
+  }
+
+  [data-codex-office] #rail {
+    max-height: 20rem;
+  }
+}
+
+[data-codex-office] #stack {
+  overflow: visible;
+  background: transparent;
+  border: 0;
+}
+
+[data-codex-office] #title .tx b {
+  overflow-wrap: anywhere;
+}
+
+[data-codex-office] #empty:not(:empty) {
+  display: grid;
+  place-items: end center;
+  padding: 0 12px 56px;
+  color: #30365a;
+  pointer-events: none;
+}
+
+[data-codex-office] #center.night #empty {
+  color: #f0effc;
+}
+
+@media (max-width: 430px) {
+  [data-codex-office] #title {
+    max-width: calc(100% - 6.5rem);
+  }
+
+  [data-codex-office] .office-connection {
+    max-width: 6.5rem;
+  }
+}
+
+[data-codex-office] #jhead dd {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

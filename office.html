@@ -360,6 +360,8 @@ body.priv :is(.fl:not(.rf):not(.lobby) b,.fl .dsc,#board .rw .dsc,#tsub,#tname,#
 <script>
 'use strict';
 const $ = (s) => document.querySelector(s);
+const codexOffice = document.body.hasAttribute('data-codex-office');
+let officeMotionPaused = false;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ───────── 배치 (타일 좌표) ─────────
@@ -1037,7 +1039,7 @@ function onEv(e) {
   }
   renderCrew();
 }
-setInterval(() => {
+if (!codexOffice) setInterval(() => {
   if (!scene) return;
   for (const W of scene.workers.values()) {
     if (W.upstairs || W.actor.badge === 'ask') { // 대표실에서 답 기다리는 중 — 세션이 닫혔으면(서버가 대기를 지움) 내려와서 퇴근
@@ -1513,8 +1515,13 @@ function onSnap() {
 buildFurniture(); buildWalls();
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
-  const t = now / 1000;
+  if (officeMotionPaused && now - last < 100) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  const dt = officeMotionPaused ? 0 : Math.min(.05, (now - last) / 1000);
+  last = now;
+  const t = officeMotionPaused ? 0 : now / 1000;
   elevOpen += (elevTarget - elevOpen) * Math.min(1, dt * 6);
   const actors = allActors();
   actors.forEach(a => a.update(dt));
@@ -2037,7 +2044,7 @@ function lobbyWalk(f, goIn) {
     sleep(400).then(() => a.walk([LB.elevOut, [LB.elevOut[0], LB.hall[1]], [LB.doorIn[0], LB.hall[1]], LB.doorIn, LB.door])).then(() => { elevTarget = 0; done(); });
   }
 }
-setInterval(lobbyTick, 5000);
+if (!codexOffice) setInterval(lobbyTick, 5000);
 function renderLobbyCrew() {
   const t = monthRank()[0], D = dayData();
   const card = (tab, img, title, sub) => `<div class="cr" data-ltab="${tab}" style="cursor:pointer"><img src="${img}" alt=""><div class="m"><div class="r1"><b>${title}</b></div><div class="r2">${sub}</div><div class="r3">누르면 안내판</div></div></div>`;
@@ -2091,7 +2098,7 @@ function connect() {
   es.addEventListener('ev', (m) => onEv(JSON.parse(m.data)));
   es.onerror = () => { live.classList.remove('ok'); live.querySelector('span').textContent = '연결 끊김'; };
 }
-connect();
+if (!codexOffice) connect();
 </script>
 </body>
 </html>
