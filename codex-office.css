@@ -174,3 +174,16 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+[data-codex-office] #rail > * {
+  flex: none;
+}
+
+@media (max-width: 580px) {
+  [data-codex-office] #tools {
+    top: auto;
+    bottom: 12px;
+    flex-direction: row;
+    align-items: center;
+  }
+}
