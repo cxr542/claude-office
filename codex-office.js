@@ -16,6 +16,8 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let pauseMotion = false;
 let tasks = [];
 let managedTasks = [];
+let registeredProjects = [];
+let chosenProject = null;
 let chosen = null;
 let connection = '연결 중';
 
@@ -185,19 +187,28 @@ function renderOffice() {
     byId.set(key, { ...task, activity: log?.activity || [] });
   }
   const sorted = [...byId.values()].sort(compareTasks);
-  const task = sorted.find(item => taskKey(item) === chosen) || sorted[0];
-  const projects = new Map();
-  for (const item of sorted) {
-    if (!projects.has(item.project.id)) projects.set(item.project.id, []);
-    projects.get(item.project.id).push(item);
-  }
-  const projectTasks = task ? projects.get(task.project.id) : [];
-  const selectTask = key => { chosen = key; renderOffice(); };
+  const members = new Map(registeredProjects.map(project => [project.id, []]));
+  for (const item of sorted) members.get(item.project.id)?.push(item);
+  const projects = [...registeredProjects].sort((a, b) => {
+    const first = members.get(a.id)[0];
+    const second = members.get(b.id)[0];
+    if (first && second) return compareTasks(first, second);
+    return Number(Boolean(second)) - Number(Boolean(first));
+  });
+  const project = projects.find(item => item.id === chosenProject) || projects[0];
+  const projectTasks = project ? members.get(project.id) : [];
+  const task = projectTasks.find(item => taskKey(item) === chosen) || projectTasks[0];
+  const selectTask = key => { chosen = key; chosenProject = project.id; renderOffice(); };
 
-  renderButtons(projectList, Array.from(projects, ([key, members]) => {
-    const count = members.filter(item => item.status === 'waiting').length;
-    return { key, title: members[0].project.name, detail: count ? `내 응답 필요 ${count}개 · 세션 ${members.length}개` : `세션 ${members.length}개`, waiting: count > 0 };
-  }), task?.project.id, key => selectTask(taskKey(projects.get(key)[0])));
+  renderButtons(projectList, projects.map(item => {
+    const entries = members.get(item.id);
+    const count = entries.filter(entry => entry.status === 'waiting').length;
+    return { key: item.id, title: item.name, detail: count ? `내 응답 필요 ${count}개 · 세션 ${entries.length}개` : `세션 ${entries.length}개`, waiting: count > 0 };
+  }), project?.id, key => {
+    chosenProject = key;
+    chosen = null;
+    renderOffice();
+  });
   renderButtons(sessionList, projectTasks.map(item => ({
     key: taskKey(item),
     title: `${item.source === 'cloud' ? 'Cloud' : '로컬'} · ${statusText[item.status] || statusText.unknown}`,
@@ -206,12 +217,12 @@ function renderOffice() {
   })), task && taskKey(task), selectTask);
 
   const show = (node, text) => { if (node.textContent !== text) node.textContent = text; };
-  show($('#tfl'), task ? `${Array.from(projects.keys()).indexOf(task.project.id) + 1}층` : '–');
-  show($('#tname'), task?.project.name || 'Codex AI 사무실');
-  show($('#tsub'), task ? statusText[task.status] || statusText.unknown : '프로젝트를 선택하면 여기에 표시돼요.');
+  show($('#tfl'), project ? `${projects.indexOf(project) + 1}층` : '–');
+  show($('#tname'), project?.name || 'Codex AI 사무실');
+  show($('#tsub'), task ? statusText[task.status] || statusText.unknown : project ? '세션 없음' : '등록된 프로젝트 없음');
   show(officeStatus, connection);
   officeStatus.classList.toggle('connected', connection === '실시간 연결');
-  show(currentProject, task?.project.name || '–');
+  show(currentProject, project?.name || '–');
   show(currentSession, task ? `${task.id.slice(-8)} · ${displayTime(task.updatedAt)}` : '–');
   const empty = $('#empty');
   show(empty, !task && connection === '실시간 연결' ? '최근 24시간의 Codex 작업이 없어요.' : '');
@@ -259,6 +270,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function updateOfficeManagedJobs(snapshot) {
+  registeredProjects = snapshot.projects;
   const waiting = new Set(snapshot.requests.map(request => request.threadId));
   const projects = new Map(snapshot.projects.map(project => [project.id, project]));
   const status = { starting: 'working', working: 'working', stopping: 'working',

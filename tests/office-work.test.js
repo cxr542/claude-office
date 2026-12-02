@@ -71,9 +71,14 @@ test('handles one-time decisions and keeps saved chats synchronized with local a
   const rollout = `rollout-2026-12-02T00-00-00-${threadId}.jsonl`;
   const at = new Date().toISOString();
   const line = JSON.stringify({ type: 'event_msg', timestamp: at, payload: { type: 'task_complete' } });
-  await writeFile(path.join(active, rollout), line + '\n');
-  const collect = createCodexCollector(sessions, restored.syncActiveThreads);
-  assert.equal((await collect()).length, 1);
+  const context = directory => JSON.stringify({ type: 'session_meta', payload: { cwd: directory } });
+  await writeFile(path.join(active, rollout), [context(path.join(cwd, 'subfolder')), line, ''].join('\n'));
+  const other = 'rollout-test-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jsonl';
+  await writeFile(path.join(active, other), [context(cwd + '-other'), line, ''].join('\n'));
+  const collect = createCodexCollector(sessions, { syncActiveThreads: restored.syncActiveThreads, selectProject: restored.selectProject });
+  const [task, ...others] = await collect();
+  assert.equal(task.project.id, restored.snapshot().projects[0].id);
+  assert.deepEqual(others, []);
   assert.equal(restored.snapshot().jobs.length, 1);
 
   await rename(path.join(active, rollout), path.join(archive, rollout));

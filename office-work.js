@@ -131,7 +131,7 @@ function createOfficeWork({ home, executable }) {
     for (const folder of paths) {
       if (typeof folder !== 'string' || !path.isAbsolute(folder)) continue;
       const cwd = fs.realpathSync(folder);
-      if (fs.statSync(cwd).isDirectory()) projects.set(projectId(cwd), { id: projectId(cwd), name: path.basename(cwd), cwd });
+      if (fs.statSync(cwd).isDirectory()) projects.set(projectId(cwd), { id: projectId(cwd), name: path.basename(cwd), cwd, registeredPath: path.resolve(folder) });
     }
     for (const saved of readJson(stores, [])) {
       if (typeof saved.id === 'string' && projects.has(saved.projectId)) {
@@ -141,6 +141,16 @@ function createOfficeWork({ home, executable }) {
   } catch (error) {
     setupMessage = '프로젝트 설정이나 저장된 작업을 읽지 못했어요.';
     console.error('AI 사무실 설정 오류:', error.code || error.name);
+  }
+
+  const projectDirectories = [...projects.values()].sort((a, b) => b.cwd.length - a.cwd.length);
+  function selectProject(cwd) {
+    if (!cwd) return undefined;
+    const project = projectDirectories.find(item => [item.cwd, item.registeredPath].some(directory => {
+      const relative = path.relative(directory, cwd);
+      return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+    }));
+    return project && { id: project.id, name: project.name };
   }
 
   function persist() {
@@ -349,7 +359,7 @@ function createOfficeWork({ home, executable }) {
     }
     return result;
   }
-  return { snapshot, action, syncActiveThreads, stop: () => app?.stop() };
+  return { snapshot, action, syncActiveThreads, selectProject, stop: () => app?.stop() };
 }
 
 module.exports = { createOfficeWork, WorkError };
