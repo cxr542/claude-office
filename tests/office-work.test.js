@@ -9,6 +9,7 @@ const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { createOfficeWork } = require('../office-work');
 const { createCodexCollector } = require('../codex-activity');
+const { createThreadTitles } = require('../office-thread-titles');
 
 async function until(read) {
   const deadline = Date.now() + 4000;
@@ -58,7 +59,12 @@ test('handles one-time decisions and keeps saved chats synchronized with local a
   await until(() => work.snapshot().connection === 'offline');
   assert.equal(work.snapshot().jobs[0].status, 'disconnected');
   assert.deepEqual(work.snapshot().requests, []);
-  const restored = createOfficeWork(options);
+  const titles = createThreadTitles(home);
+  const titleIndex = path.join(home, 'session_index.jsonl');
+  const titleLine = thread_name => JSON.stringify({ id: threadId, thread_name }) + '\n';
+  await writeFile(titleIndex, titleLine('처음 제목'));
+  await titles.refresh();
+  const restored = createOfficeWork({ ...options, threadTitle: titles.get });
   t.after(() => restored.stop());
   await restored.action({ action: 'open', threadId, key: randomUUID() });
   assert.equal(restored.snapshot().jobs[0].messages[0].text, '복원된 결과');
@@ -75,9 +81,16 @@ test('handles one-time decisions and keeps saved chats synchronized with local a
   await writeFile(path.join(active, rollout), [context(path.join(cwd, 'subfolder')), line, ''].join('\n'));
   const other = 'rollout-test-aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.jsonl';
   await writeFile(path.join(active, other), [context(cwd + '-other'), line, ''].join('\n'));
-  const collect = createCodexCollector(sessions, { syncActiveThreads: restored.syncActiveThreads, selectProject: restored.selectProject });
+  const collect = createCodexCollector(sessions, { syncActiveThreads: restored.syncActiveThreads, selectProject: restored.selectProject, threadTitle: titles.get });
   const [task, ...others] = await collect();
   assert.equal(task.project.id, restored.snapshot().projects[0].id);
+  assert.equal(task.title, '처음 제목');
+  const replacement = path.join(home, 'session-index-new');
+  await writeFile(replacement, titleLine('Codex에서 바꾼 제목') + '{');
+  await rename(replacement, titleIndex);
+  await titles.refresh();
+  assert.equal((await collect())[0].title, 'Codex에서 바꾼 제목');
+  assert.equal(restored.snapshot().jobs[0].title, 'Codex에서 바꾼 제목');
   assert.deepEqual(others, []);
   assert.equal(restored.snapshot().jobs.length, 1);
 

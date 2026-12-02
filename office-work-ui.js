@@ -260,7 +260,7 @@ function renderWork() {
   const job = workState.jobs.find(item => item.id === selectedWork);
   setOptions(historySelect, workState.jobs.map(item => {
     const project = workState.projects.find(entry => entry.id === item.projectId);
-    const title = item.messages.find(message => message.role === 'user')?.text.trim().slice(0, 42);
+    const title = item.title || item.messages.find(message => message.role === 'user')?.text.trim().slice(0, 42);
     return { id: item.id, label: [project?.name, title || item.id.slice(-8), labels[item.status]].filter(Boolean).join(' · ') };
   }), '채팅 선택');
   historySelect.value = job?.id || '';

@@ -86,6 +86,7 @@ function renderButtons(container, rows, activeKey, onSelect) {
     existing.delete(row.key);
     const button = item.firstElementChild;
     button.onclick = () => onSelect(row.key);
+    if (row.tooltip && button.title !== row.tooltip) button.title = row.tooltip;
     if (button.firstElementChild.textContent !== row.title) button.firstElementChild.textContent = row.title;
     if (button.lastElementChild.textContent !== row.detail) button.lastElementChild.textContent = row.detail;
     button.setAttribute('aria-current', row.key === activeKey ? 'true' : 'false');
@@ -184,7 +185,7 @@ function renderOffice() {
   for (const task of managedTasks) {
     const key = taskKey(task);
     const log = byId.get(key);
-    byId.set(key, { ...task, activity: log?.activity || [] });
+    byId.set(key, { ...task, title: task.title || log?.title, activity: log?.activity || [] });
   }
   const sorted = [...byId.values()].sort(compareTasks);
   const members = new Map(registeredProjects.map(project => [project.id, []]));
@@ -211,8 +212,9 @@ function renderOffice() {
   });
   renderButtons(sessionList, projectTasks.map(item => ({
     key: taskKey(item),
-    title: `${item.source === 'cloud' ? 'Cloud' : '로컬'} · ${statusText[item.status] || statusText.unknown}`,
-    detail: `세션 ${item.id.slice(-8)} · ${displayTime(item.updatedAt)}`,
+    title: item.title || `제목 없는 채팅 · ${item.id.slice(-8)}`,
+    tooltip: item.title,
+    detail: `${item.source === 'cloud' ? 'Cloud' : '로컬'} · ${statusText[item.status] || statusText.unknown} · ${displayTime(item.updatedAt)}`,
     waiting: item.status === 'waiting',
   })), task && taskKey(task), selectTask);
 
@@ -223,7 +225,7 @@ function renderOffice() {
   show(officeStatus, connection);
   officeStatus.classList.toggle('connected', connection === '실시간 연결');
   show(currentProject, project?.name || '–');
-  show(currentSession, task ? `${task.id.slice(-8)} · ${displayTime(task.updatedAt)}` : '–');
+  show(currentSession, task ? task.title || `제목 없는 채팅 · ${task.id.slice(-8)}` : '–');
   const empty = $('#empty');
   show(empty, !task && connection === '실시간 연결' ? '최근 24시간의 Codex 작업이 없어요.' : '');
   renderActors(projectTasks);
@@ -278,7 +280,7 @@ function updateOfficeManagedJobs(snapshot) {
   managedTasks = snapshot.jobs.flatMap(job => {
     const project = projects.get(job.projectId);
     if (!project) return [];
-    return [{ source: 'local', id: job.id, project, updatedAt: job.updatedAt,
+    return [{ source: 'local', id: job.id, title: job.title, project, updatedAt: job.updatedAt,
       status: waiting.has(job.id) ? 'waiting' : status[job.status] || 'unknown' }];
   });
   renderOffice();

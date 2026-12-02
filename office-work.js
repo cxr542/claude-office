@@ -99,7 +99,7 @@ function makeDecision(request, data) {
   return { decision: data.decision };
 }
 
-function createOfficeWork({ home, executable }) {
+function createOfficeWork({ home, executable, threadTitle = () => undefined }) {
   const stores = path.join(home, 'threads.json');
   const config = path.join(home, 'projects.json');
   const projects = new Map();
@@ -165,7 +165,7 @@ function createOfficeWork({ home, executable }) {
     return {
       connection, setupMessage, projects: [...projects.values()].map(({ id, name }) => ({ id, name })),
       jobs: [...jobs.values()].filter(isVisible).sort((a, b) => b.updatedAt - a.updatedAt).map(({ id, projectId, status, messages, updatedAt }) =>
-        ({ id, projectId, status, messages, updatedAt })),
+        ({ id, projectId, status, messages, updatedAt, title: threadTitle(id) })),
       requests: [...requests].filter(([, entry]) => isVisible(jobs.get(entry.params.threadId))).map(([id, entry]) => ({ ...entry.view, id, threadId: entry.params.threadId, sending: entry.sending })),
     };
   }

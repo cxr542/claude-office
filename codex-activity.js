@@ -147,14 +147,14 @@ function projectOf(cwd) {
     : { id: 'unknown', name: '프로젝트 미확인' };
 }
 
-function taskOf(session, now, project) {
+function taskOf(session, now, project, title) {
   let status = session.phase;
   if (status === 'working') {
     if (session.questions.size) status = 'waiting';
     else if (now - session.updatedAt >= ACTIVE_FOR) status = 'unknown';
   }
   return {
-    source: 'local', id: session.id, project,
+    source: 'local', id: session.id, project, title,
     status, updatedAt: session.updatedAt, activity: session.activity,
   };
 }
@@ -177,7 +177,7 @@ async function sessionFiles(folder, depth = 0) {
   return (await Promise.all(folders.map(entry => sessionFiles(path.join(folder, entry.name), depth + 1)))).flat();
 }
 
-function createCodexCollector(root, { syncActiveThreads, selectProject = projectOf } = {}) {
+function createCodexCollector(root, { syncActiveThreads, selectProject = projectOf, threadTitle = () => undefined } = {}) {
   const files = new Map();
 
   async function readFile(filepath, id, cutoff) {
@@ -236,7 +236,7 @@ function createCodexCollector(root, { syncActiveThreads, selectProject = project
       const project = selectProject(session.cwd);
       if (!project) continue;
       const previous = tasks.get(session.id);
-      if (!previous || previous.updatedAt < session.updatedAt) tasks.set(session.id, taskOf(session, now, project));
+      if (!previous || previous.updatedAt < session.updatedAt) tasks.set(session.id, taskOf(session, now, project, threadTitle(session.id)));
     }
     if (paths) syncActiveThreads?.(activeIds);
     return [...tasks.values()].sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));

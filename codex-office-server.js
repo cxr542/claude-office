@@ -7,18 +7,21 @@ const path = require('node:path');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { createOfficeWork, WorkError } = require('./office-work');
 const { readCodexBarUsage } = require('./office-usage');
+const { createThreadTitles } = require('./office-thread-titles');
 const { createCodexCollector } = require('./codex-activity');
 
 function startCodexOffice() {
   const port = Number(process.env.PORT || 4778);
   const codexHome = process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
   const root = process.env.CODEX_SESSIONS_DIR || path.join(codexHome, 'sessions');
+  const titles = createThreadTitles(path.dirname(root));
   const work = createOfficeWork({
     home: process.env.CODEX_OFFICE_HOME || path.join(codexHome, 'office'),
     executable: process.env.CODEX_OFFICE_CODEX_BIN || 'codex',
+    threadTitle: titles.get,
   });
   const token = randomBytes(32).toString('hex');
-  const collect = createCodexCollector(root, { syncActiveThreads: work.syncActiveThreads, selectProject: work.selectProject });
+  const collect = createCodexCollector(root, { syncActiveThreads: work.syncActiveThreads, selectProject: work.selectProject, threadTitle: titles.get });
   const html = fs.readFileSync(path.join(__dirname, 'office.html'), 'utf8')
     .replaceAll(/^<link [^\n]*https:\/\/fonts\.googleapis\.com[^\n]*>\n/gm, '')
     .replace('</head>', '<link rel="stylesheet" href="/codex-office.css">\n</head>')
@@ -131,6 +134,11 @@ function startCodexOffice() {
 
   async function scan() {
     try {
+      await titles.refresh();
+    } catch (error) {
+      console.error('Codex 채팅 제목을 읽지 못했어요.', error.code || error.name);
+    }
+    try {
       const tasks = await collect();
       state = { ...state, collector: 'ready', tasks };
     } catch (error) {
@@ -164,6 +172,7 @@ function startCodexOffice() {
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
       work.stop();
+      titles.close();
       process.exit(0);
     });
   }
@@ -176,7 +185,7 @@ function startCodexOffice() {
   });
   server.listen(port, '127.0.0.1', () => {
     console.log(`Codex AI 사무실을 열었어요. http://127.0.0.1:${server.address().port}`);
-    scan();
+    void titles.prepareFallback().catch(error => console.error('Codex 제목 저장소를 열지 못했어요.', error.code || error.name)).finally(scan);
     void refreshUsage();
     setInterval(() => send(': ping\n\n'), 15000);
   });
