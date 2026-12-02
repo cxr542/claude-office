@@ -190,13 +190,15 @@
 
 .work-panel {
   margin: 14px;
-  padding: clamp(14px, 2vw, 24px);
+  padding: 10px 14px;
   background: #fff;
   border-radius: 16px;
   color: #282d58;
 }
 
 .work-header,
+.work-launch,
+.work-dialog-heading,
 .work-actions {
   display: flex;
   align-items: center;
@@ -209,13 +211,50 @@
   overflow-wrap: anywhere;
 }
 
-.work-header {
+.work-launch {
+  gap: 8px;
+}
+
+#work-pending:not(:empty) {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fff1dd;
+  color: #8b430e;
+  font-weight: 600;
+}
+
+#work-dialog {
+  width: min(68rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: clamp(14px, 2vw, 24px);
+  color: #282d58;
+  background: #fff;
+  border: 1px solid #e1e2f3;
+  border-radius: 16px;
+  box-shadow: 0 14px 50px #23274940;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+#work-dialog::backdrop {
+  background: #20244966;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.work-dialog-heading {
+  justify-content: space-between;
   margin-bottom: 12px;
 }
 
-.work-header h2 {
+.work-dialog-heading h2 {
   font-size: 19px;
 }
+
+#work-notice:not(:empty) {
+  margin-bottom: 10px;
+}
+
 
 #work-notice {
   color: #8b430e;
@@ -545,4 +584,20 @@ body[data-codex-office] {
   padding: 4px 8px;
   border: 1px solid #c9cce2;
   text-align: start;
+}
+
+@media (min-width: 921px) {
+  body[data-codex-office] {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  [data-codex-office] #app {
+    flex: 1;
+    min-height: 0;
+    height: auto;
+    padding-block-start: 0;
+  }
 }

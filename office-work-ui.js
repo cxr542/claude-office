@@ -17,11 +17,13 @@ replyMarkdown.renderer.rules.link_open = (tokens, index, options, env, renderer)
 
 const controlToken = document.querySelector('meta[name="office-control-token"]').content;
 const workPanel = officeNode('section', '', 'work-panel');
-workPanel.setAttribute('aria-labelledby', 'work-title');
+workPanel.setAttribute('aria-label', 'Codex 작업 도구');
 workPanel.innerHTML = `
   <header class="work-header">
-    <h2 id="work-title">Codex 작업</h2>
-    <p id="work-notice" role="status"></p>
+    <div class="work-launch">
+      <button id="work-open" type="button" aria-haspopup="dialog" aria-controls="work-dialog">작업 열기</button>
+      <span id="work-pending" role="status"></span>
+    </div>
     <section class="work-usage" aria-label="Codex 남은 사용량">
       <div class="work-usage-heading"><strong>남은 사용량</strong><span>CodexBar</span></div>
       <dl>
@@ -31,7 +33,13 @@ workPanel.innerHTML = `
       <p id="work-usage-status">조회 중</p>
     </section>
   </header>
-  <div class="work-grid">
+  <dialog id="work-dialog" aria-labelledby="work-title">
+    <header class="work-dialog-heading">
+      <h2 id="work-title">Codex 작업</h2>
+      <button id="work-close" type="button" autofocus>닫기</button>
+    </header>
+    <p id="work-notice" role="status"></p>
+    <div class="work-grid">
     <section aria-labelledby="work-requests-title">
       <h3 id="work-requests-title">내가 처리할 일</h3>
       <div id="work-requests"></div>
@@ -69,9 +77,13 @@ workPanel.innerHTML = `
         </form>
       </div>
     </section>
-  </div>
+    </div>
+  </dialog>
 `;
 $('#app').before(workPanel);
+const workDialog = $('#work-dialog');
+$('#work-open').onclick = () => workDialog.showModal();
+$('#work-close').onclick = () => workDialog.close();
 const projectSelect = $('#work-project');
 const historySelect = $('#work-history');
 const notice = $('#work-notice');
@@ -279,6 +291,10 @@ function renderWork() {
     $('#work-follow').hidden = active;
     $('#work-follow').querySelector('button').disabled = cannotAct;
   }
+  const pending = $('#work-pending');
+  const count = !lostConnection && workState.requests.length;
+  const pendingText = count ? `처리할 일 ${count}건` : '';
+  if (pending.textContent !== pendingText) pending.textContent = pendingText;
   const requestIds = new Set(workState.requests.map(request => request.id));
   for (const card of requestList.querySelectorAll('[data-id]')) if (!requestIds.has(card.dataset.id)) card.remove();
   requestList.querySelector('.work-empty')?.remove();
