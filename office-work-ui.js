@@ -33,7 +33,8 @@ workPanel.innerHTML = `
           <div><dt>실행 위치</dt><dd>이 Mac</dd></div>
         </dl>
         <label for="work-prompt">요청할 내용</label>
-        <textarea id="work-prompt" rows="3" maxlength="20000" required></textarea>
+        <textarea id="work-prompt" rows="3" maxlength="20000" aria-describedby="work-keys" required></textarea>
+        <small id="work-keys">Enter로 보내기 · Shift+Enter로 줄바꿈</small>
         <button type="submit">작업 요청</button>
       </form>
     </section>
@@ -48,7 +49,7 @@ workPanel.innerHTML = `
         <button id="work-stop" type="button" hidden>작업 중단</button>
         <form id="work-follow" hidden>
           <label for="work-follow-prompt">후속 요청</label>
-          <textarea id="work-follow-prompt" rows="2" maxlength="20000" required></textarea>
+          <textarea id="work-follow-prompt" rows="2" maxlength="20000" aria-describedby="work-keys" required></textarea>
           <button type="submit">후속 요청 보내기</button>
         </form>
       </div>
@@ -273,6 +274,16 @@ function renderWork() {
   }
   if (!workState.requests.length) requestList.append(officeNode('p', lostConnection ? '연결이 끊겼어요.' : '대기 중인 질문과 승인이 없어요.', 'work-empty'));
   updateOfficeManagedJobs(workState);
+}
+
+for (const input of [$('#work-prompt'), followPrompt]) {
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!event.repeat && input.value.trim() && !input.form.querySelector('button[type="submit"]').disabled) {
+      input.form.requestSubmit();
+    }
+  });
 }
 
 $('#work-start').addEventListener('submit', event => {
