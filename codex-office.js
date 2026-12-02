@@ -1,7 +1,7 @@
 'use strict';
 
 const statusText = {
-  working: '작업 중', waiting: '내 응답 필요', completed: '완료', aborted: '중단', failed: '실패', unknown: '마지막 활동',
+  working: '작업 중', approval: '승인 대기', waiting: '내 응답 필요', completed: '완료', aborted: '중단', failed: '실패', unknown: '마지막 활동',
 };
 const activityText = {
   started: '작업 시작', completed: '작업 완료', aborted: '작업 중단', question: '사용자 응답 요청', answer: '응답 확인',
@@ -59,7 +59,7 @@ for (const sign of signs) {
 }
 
 function compareTasks(a, b) {
-  const priority = Number(b.status === 'waiting') - Number(a.status === 'waiting');
+  const priority = ['waiting', 'approval'].indexOf(b.status) - ['waiting', 'approval'].indexOf(a.status);
   return priority || b.updatedAt - a.updatedAt || a.id.localeCompare(b.id);
 }
 
@@ -80,7 +80,9 @@ function renderButtons(container, rows, activeKey, onSelect) {
       item.dataset.key = row.key;
       const button = officeNode('button');
       button.type = 'button';
-      button.append(officeNode('strong'), officeNode('small'));
+      const badge = officeNode('span', '', 'office-session-badge');
+      badge.hidden = true;
+      button.append(officeNode('strong'), badge, officeNode('small'));
       item.append(button);
     }
     existing.delete(row.key);
@@ -88,9 +90,13 @@ function renderButtons(container, rows, activeKey, onSelect) {
     button.onclick = () => onSelect(row.key);
     if (row.tooltip && button.title !== row.tooltip) button.title = row.tooltip;
     if (button.firstElementChild.textContent !== row.title) button.firstElementChild.textContent = row.title;
+    const badge = button.querySelector('.office-session-badge');
+    badge.hidden = !row.badge;
+    if (badge.textContent !== (row.badge || '')) badge.textContent = row.badge || '';
     if (button.lastElementChild.textContent !== row.detail) button.lastElementChild.textContent = row.detail;
     button.setAttribute('aria-current', row.key === activeKey ? 'true' : 'false');
     item.classList.toggle('needs-answer', row.waiting);
+    item.classList.toggle('needs-approval', Boolean(row.badge));
     const next = previous ? previous.nextElementSibling : container.firstElementChild;
     if (next !== item) container.insertBefore(item, next);
     if (row.key === focusKey && !document.activeElement?.closest('[data-key]')) button.focus({ preventScroll: true });
@@ -108,7 +114,7 @@ function renderActors(projectTasks) {
     present.add(key);
     const room = connection === '실시간 연결' && task.status === 'working'
       ? activityRoom[task.activity?.at(-1)?.type] || 'desk'
-      : task.status === 'waiting' ? 'boss' : 'desk';
+      : ['waiting', 'approval'].includes(task.status) ? 'boss' : 'desk';
     const index = spots.get(room) || 0;
     spots.set(room, index + 1);
     const target = spotFor(room, room === 'desk' || room === 'boss' ? null : index, 'codex');
@@ -124,7 +130,7 @@ function renderActors(projectTasks) {
       scene.workers.set(key, worker);
     }
     const { actor } = worker;
-    actor.badge = task.status === 'waiting' ? 'ask' : '';
+    actor.badge = ['waiting', 'approval'].includes(task.status) ? 'ask' : '';
     actor.mood = task.status === 'working' && connection === '실시간 연결' ? 'work' : '';
     if (officeMotionPaused) {
       if (actor.walking) actor.walk([]);
@@ -203,8 +209,10 @@ function renderOffice() {
 
   renderButtons(projectList, projects.map(item => {
     const entries = members.get(item.id);
-    const count = entries.filter(entry => entry.status === 'waiting').length;
-    return { key: item.id, title: item.name, detail: count ? `내 응답 필요 ${count}개 · 세션 ${entries.length}개` : `세션 ${entries.length}개`, waiting: count > 0 };
+    const approvals = entries.filter(entry => entry.status === 'approval').length;
+    const questions = entries.filter(entry => entry.status === 'waiting').length;
+    const detail = [approvals && `승인 대기 ${approvals}개`, questions && `내 응답 필요 ${questions}개`, `세션 ${entries.length}개`];
+    return { key: item.id, title: item.name, detail: detail.filter(Boolean).join(' · '), waiting: approvals + questions > 0 };
   }), project?.id, key => {
     chosenProject = key;
     chosen = null;
@@ -214,7 +222,8 @@ function renderOffice() {
     key: taskKey(item),
     title: item.title || `제목 없는 채팅 · ${item.id.slice(-8)}`,
     tooltip: item.title,
-    detail: `${item.source === 'cloud' ? 'Cloud' : '로컬'} · ${statusText[item.status] || statusText.unknown} · ${displayTime(item.updatedAt)}`,
+    badge: item.status === 'approval' ? '승인 대기' : undefined,
+    detail: [item.source === 'cloud' ? 'Cloud' : '로컬', item.status !== 'approval' && (statusText[item.status] || statusText.unknown), displayTime(item.updatedAt)].filter(Boolean).join(' · '),
     waiting: item.status === 'waiting',
   })), task && taskKey(task), selectTask);
 
@@ -271,17 +280,28 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 });
 
+function isOfficeApproval(request) {
+  return request.kind === 'approval' || (request.kind === 'unsupported' && request.method?.endsWith('/requestApproval'));
+}
+
+function getOfficeApprovalThreads(snapshot) {
+  const threads = new Set(snapshot.jobs.filter(job => job.waitingForApproval).map(job => job.id));
+  for (const request of snapshot.requests) if (isOfficeApproval(request)) threads.add(request.threadId);
+  return threads;
+}
+
 function updateOfficeManagedJobs(snapshot) {
   registeredProjects = snapshot.projects;
   const waiting = new Set(snapshot.requests.map(request => request.threadId));
+  const approvals = getOfficeApprovalThreads(snapshot);
   const projects = new Map(snapshot.projects.map(project => [project.id, project]));
   const status = { starting: 'working', working: 'working', stopping: 'working',
     completed: 'completed', interrupted: 'aborted', failed: 'failed' };
   managedTasks = snapshot.jobs.flatMap(job => {
     const project = projects.get(job.projectId);
     if (!project) return [];
-    return [{ source: 'local', id: job.id, title: job.title, project, updatedAt: job.updatedAt,
-      status: waiting.has(job.id) ? 'waiting' : status[job.status] || 'unknown' }];
+    const state = approvals.has(job.id) ? 'approval' : waiting.has(job.id) ? 'waiting' : status[job.status] || 'unknown';
+    return [{ source: 'local', id: job.id, title: job.title, project, updatedAt: job.updatedAt, status: state }];
   });
   renderOffice();
 }

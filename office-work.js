@@ -164,8 +164,8 @@ function createOfficeWork({ home, executable, threadTitle = () => undefined }) {
   function snapshot() {
     return {
       connection, setupMessage, projects: [...projects.values()].map(({ id, name }) => ({ id, name })),
-      jobs: [...jobs.values()].filter(isVisible).sort((a, b) => b.updatedAt - a.updatedAt).map(({ id, projectId, status, messages, updatedAt }) =>
-        ({ id, projectId, status, messages, updatedAt, title: threadTitle(id) })),
+      jobs: [...jobs.values()].filter(isVisible).sort((a, b) => b.updatedAt - a.updatedAt).map(({ id, projectId, status, messages, updatedAt, waitingForApproval }) =>
+        ({ id, projectId, status, messages, updatedAt, waitingForApproval: Boolean(waitingForApproval), title: threadTitle(id) })),
       requests: [...requests].filter(([, entry]) => isVisible(jobs.get(entry.params.threadId))).map(([id, entry]) => ({ ...entry.view, id, threadId: entry.params.threadId, sending: entry.sending })),
     };
   }
@@ -189,6 +189,10 @@ function createOfficeWork({ home, executable, threadTitle = () => undefined }) {
     }
     const job = jobs.get(p.threadId);
     if (!job) return;
+    if (packet.method === 'thread/status/changed') {
+      job.waitingForApproval = p.status?.type === 'active' && p.status.activeFlags?.includes('waitingOnApproval');
+      return;
+    }
     if ('id' in packet) {
       if (!job.turn || (p.turnId && job.turn !== p.turnId)) return;
       p.turnId ??= job.turn;
@@ -210,6 +214,7 @@ function createOfficeWork({ home, executable, threadTitle = () => undefined }) {
       dropRequests(job, turn);
       job.status = { completed: 'completed', interrupted: 'interrupted', failed: 'failed' }[p.turn.status] || 'failed';
       job.turn = null;
+      job.waitingForApproval = false;
     } else if (packet.method === 'item/started' && ['fileChange', 'commandExecution'].includes(p.item?.type)) {
       items.set(p.item.id, { ...p.item, threadId: p.threadId, turnId: turn });
     } else if (packet.method === 'item/agentMessage/delta' && typeof p.delta === 'string') {
@@ -235,6 +240,7 @@ function createOfficeWork({ home, executable, threadTitle = () => undefined }) {
       for (const job of jobs.values()) {
         if (job.turn || ['starting', 'working', 'stopping'].includes(job.status)) job.status = 'disconnected';
         job.turn = null;
+        job.waitingForApproval = false;
         job.resumed = false;
       }
     });

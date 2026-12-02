@@ -14,6 +14,7 @@ function approval(id, kind) {
     ? { id, type: kind, changes: [{ path: '/fixture/file.txt' }] }
     : { id, type: kind, command: 'echo fixture', cwd: '/fixture' };
   note('item/started', { item });
+  if (kind === 'commandExecution') note('thread/status/changed', { status: { type: 'active', activeFlags: ['waitingOnApproval'] } });
   ask(id, `item/${kind}/requestApproval`, { itemId: id, reason: '테스트 승인', availableDecisions: ['accept', 'acceptForSession', 'decline'] });
 }
 
@@ -27,6 +28,7 @@ stream.on('line', line => {
       approval('command', 'commandExecution');
     } else if (id === 'command') {
       if (result.decision !== 'accept') process.exit(2);
+      note('thread/status/changed', { status: { type: 'active', activeFlags: [] } });
       approval('file', 'fileChange');
     } else if (id === 'file') {
       if (result.decision !== 'decline') process.exit(2);

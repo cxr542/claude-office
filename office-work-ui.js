@@ -291,8 +291,12 @@ function renderWork() {
     $('#work-follow').querySelector('button').disabled = cannotAct;
   }
   const pending = $('#work-pending');
-  const count = !lostConnection && workState.requests.length;
-  const pendingText = count ? `처리할 일 ${count}건` : '';
+  const approvals = getOfficeApprovalThreads(workState).size;
+  const other = workState.requests.filter(request => !isOfficeApproval(request)).length;
+  const pendingText = lostConnection ? '' : [
+    approvals && `승인 대기 ${approvals}개 세션`,
+    other && `처리할 일 ${other}건`,
+  ].filter(Boolean).join(' · ');
   if (pending.textContent !== pendingText) pending.textContent = pendingText;
   const requestIds = new Set(workState.requests.map(request => request.id));
   for (const card of requestList.querySelectorAll('[data-id]')) if (!requestIds.has(card.dataset.id)) card.remove();
@@ -307,7 +311,11 @@ function renderWork() {
     if (fields) fields.disabled = cannotAct || request.sending || workState.connection !== 'ready';
     else if (request.kind === 'unsupported') card.lastElementChild.disabled = cannotAct || workState.connection !== 'ready';
   }
-  if (!workState.requests.length) requestList.append(officeNode('p', lostConnection ? '연결이 끊겼어요.' : '대기 중인 질문과 승인이 없어요.', 'work-empty'));
+  if (!workState.requests.length) {
+    const message = lostConnection ? '연결이 끊겼어요.' : approvals
+      ? 'Codex에서 승인 응답을 기다리고 있어요.' : '대기 중인 질문과 승인이 없어요.';
+    requestList.append(officeNode('p', message, 'work-empty'));
+  }
   updateOfficeManagedJobs(workState);
 }
 
