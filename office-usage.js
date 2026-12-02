@@ -11,15 +11,13 @@ async function readCodexBarUsage(executable = 'codexbar') {
   const data = JSON.parse(stdout);
   const row = (Array.isArray(data) ? data : [data]).find(item => item?.provider === 'codex');
   const windows = [row?.usage?.primary, row?.usage?.secondary, row?.usage?.tertiary];
-  function limit(minutes) {
-    const window = windows.find(item => item?.windowMinutes === minutes && Number.isFinite(item.usedPercent) &&
-      item.usedPercent >= 0 && item.usedPercent <= 100);
-    return window ? { remaining: Math.round(100 - window.usedPercent), resetsAt: Date.parse(window.resetsAt) || null } : null;
-  }
-
-  const fiveHour = limit(300);
-  const weekly = limit(10080);
-  return { status: fiveHour || weekly ? 'ready' : 'unavailable', fiveHour, weekly };
+  const window = windows.find(item => item?.windowMinutes === 10080 && Number.isFinite(item.usedPercent) &&
+    item.usedPercent >= 0 && item.usedPercent <= 100);
+  if (!window) return { status: 'unavailable' };
+  return {
+    status: 'ready',
+    weekly: { remaining: Math.round(100 - window.usedPercent), resetsAt: Date.parse(window.resetsAt) || null },
+  };
 }
 
 module.exports = { readCodexBarUsage };

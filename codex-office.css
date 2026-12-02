@@ -413,7 +413,7 @@ body[data-codex-office] {
 }
 
 .work-usage {
-  min-width: min(100%, 16rem);
+  min-width: min(100%, 11rem);
   margin-inline-start: auto;
   color: #525878;
   font-size: 11px;
@@ -431,9 +431,6 @@ body[data-codex-office] {
 }
 
 .work-usage dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px;
   margin: 0;
 }
 

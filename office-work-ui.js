@@ -27,7 +27,6 @@ workPanel.innerHTML = `
     <section class="work-usage" aria-label="Codex 남은 사용량">
       <div class="work-usage-heading"><strong>남은 사용량</strong><span>CodexBar</span></div>
       <dl>
-        <div><dt>5시간</dt><dd id="work-usage-five">—</dd></div>
         <div><dt>주간</dt><dd id="work-usage-weekly">—</dd></div>
       </dl>
       <p id="work-usage-status">조회 중</p>
@@ -359,26 +358,24 @@ document.addEventListener('office-usage', event => {
   }[usage.status] || '';
   status.hidden = !status.textContent;
 
-  for (const [key, id] of [['fiveHour', '#work-usage-five'], ['weekly', '#work-usage-weekly']]) {
-    const limit = usage[key];
-    const value = $(id);
-    if (!limit) {
-      value.replaceChildren(officeNode('span', usage.status === 'ready' ? '정보 없음' : '—', 'work-usage-empty'));
-      continue;
-    }
-    const number = officeNode('span', String(limit.remaining), 'work-usage-value');
-    number.append(officeNode('small', '%'));
-    const meter = officeNode('meter', '', 'work-usage-meter');
-    meter.max = 100;
-    meter.value = limit.remaining;
-    meter.low = 20;
-    meter.optimum = 100;
-    meter.setAttribute('aria-hidden', 'true');
-    value.replaceChildren(number, meter);
-    if (limit.resetsAt) {
-      const reset = officeNode('time', `${usageResetTime.format(limit.resetsAt)} 초기화`);
-      reset.dateTime = new Date(limit.resetsAt).toISOString();
-      value.append(reset);
-    }
+  const limit = usage.weekly;
+  const value = $('#work-usage-weekly');
+  if (!limit) {
+    value.replaceChildren(officeNode('span', '—', 'work-usage-empty'));
+    return;
+  }
+  const number = officeNode('span', String(limit.remaining), 'work-usage-value');
+  number.append(officeNode('small', '%'));
+  const meter = officeNode('meter', '', 'work-usage-meter');
+  meter.max = 100;
+  meter.value = limit.remaining;
+  meter.low = 20;
+  meter.optimum = 100;
+  meter.setAttribute('aria-hidden', 'true');
+  value.replaceChildren(number, meter);
+  if (limit.resetsAt) {
+    const reset = officeNode('time', `${usageResetTime.format(limit.resetsAt)} 초기화`);
+    reset.dateTime = new Date(limit.resetsAt).toISOString();
+    value.append(reset);
   }
 });
