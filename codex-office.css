@@ -350,3 +350,25 @@ body[data-codex-office] {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+.work-execution {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f3f4fc;
+}
+
+.work-execution > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.work-execution dd {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

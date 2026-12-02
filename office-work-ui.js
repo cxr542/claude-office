@@ -16,17 +16,23 @@ workPanel.innerHTML = `
     <section aria-labelledby="work-start-title">
       <h3 id="work-start-title">새 작업</h3>
       <form id="work-start">
-        <label for="work-project">프로젝트</label>
-        <select id="work-project" required></select>
+        <div id="work-project-choice" hidden>
+          <label for="work-project">프로젝트</label>
+          <select id="work-project"></select>
+        </div>
+        <dl class="work-execution">
+          <div id="work-fixed-project" hidden><dt>프로젝트</dt><dd></dd></div>
+          <div><dt>실행 위치</dt><dd>이 Mac</dd></div>
+        </dl>
         <label for="work-prompt">요청할 내용</label>
         <textarea id="work-prompt" rows="3" maxlength="20000" required></textarea>
         <button type="submit">작업 요청</button>
       </form>
     </section>
     <section aria-labelledby="work-in-progress-title">
-      <h3 id="work-in-progress-title">사무실 작업</h3>
-      <p id="work-history-hint">사무실에서 시작한 작업이 여기에 표시돼요.</p>
-      <label id="work-history-label" for="work-history">작업 선택</label>
+      <h3 id="work-in-progress-title">사무실 채팅</h3>
+      <p id="work-history-hint">사무실에서 시작한 Codex 채팅이 여기에 표시돼요.</p>
+      <label id="work-history-label" for="work-history">채팅 선택</label>
       <select id="work-history" aria-labelledby="work-history-label"></select>
       <div id="work-detail" hidden>
         <p id="work-state" role="status"></p>
@@ -203,16 +209,25 @@ function requestCard(request) {
 
 function renderWork() {
   const cannotAct = sending || lostConnection;
-  setOptions(projectSelect, workState.projects.map(project => ({ id: project.id, label: project.name })), '프로젝트 선택');
-  $('#work-start').querySelector('button').disabled = cannotAct || !workState.projects.length;
-  $('#work-history-hint').textContent = workState.setupMessage || (workState.projects.length
-    ? '사무실에서 시작한 작업을 선택할 수 있어요.' : '~/.codex/office/projects.json에 프로젝트 폴더를 등록해 주세요.');
+  const [project] = workState.projects;
+  const fixed = workState.projects.length === 1;
+  const choice = $('#work-project-choice');
+  choice.hidden = workState.projects.length < 2;
+  projectSelect.disabled = choice.hidden;
+  projectSelect.required = !choice.hidden;
+  if (!choice.hidden) setOptions(projectSelect, workState.projects.map(item => ({ id: item.id, label: item.name })), '프로젝트 선택');
+  const fixedProject = $('#work-fixed-project');
+  fixedProject.hidden = !fixed;
+  fixedProject.querySelector('dd').textContent = fixed ? project.name : '';
+  $('#work-start').querySelector('button').disabled = cannotAct || !project;
+  $('#work-history-hint').textContent = workState.setupMessage || (project
+    ? '사무실에서 시작한 Codex 채팅이 여기에 표시돼요.' : '~/.codex/office/projects.json에 프로젝트 폴더를 등록해 주세요.');
   const job = workState.jobs.find(item => item.id === selectedWork);
   setOptions(historySelect, workState.jobs.map(item => {
     const project = workState.projects.find(entry => entry.id === item.projectId);
     const title = item.messages.find(message => message.role === 'user')?.text.trim().slice(0, 42);
     return { id: item.id, label: [project?.name, title || item.id.slice(-8), labels[item.status]].filter(Boolean).join(' · ') };
-  }), '작업 선택');
+  }), '채팅 선택');
   historySelect.value = job?.id || '';
   $('#work-detail').hidden = !job;
   if (job) {
@@ -256,7 +271,8 @@ $('#work-start').addEventListener('submit', event => {
   event.preventDefault();
   if (sending || lostConnection) return;
   const prompt = $('#work-prompt');
-  void submitWork({ action: 'start', projectId: projectSelect.value, prompt: prompt.value }, result => {
+  const projectId = workState.projects.length === 1 ? workState.projects[0].id : projectSelect.value;
+  void submitWork({ action: 'start', projectId, prompt: prompt.value }, result => {
     prompt.value = '';
     showWork(result.id);
   });
