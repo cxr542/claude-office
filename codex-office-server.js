@@ -18,7 +18,7 @@ function startCodexOffice() {
     executable: process.env.CODEX_OFFICE_CODEX_BIN || 'codex',
   });
   const token = randomBytes(32).toString('hex');
-  const collect = createCodexCollector(root);
+  const collect = createCodexCollector(root, work.syncActiveThreads);
   const html = fs.readFileSync(path.join(__dirname, 'office.html'), 'utf8')
     .replaceAll(/^<link [^\n]*https:\/\/fonts\.googleapis\.com[^\n]*>\n/gm, '')
     .replace('</head>', '<link rel="stylesheet" href="/codex-office.css">\n</head>')

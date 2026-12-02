@@ -111,6 +111,20 @@ function createOfficeWork({ home, executable }) {
   let connection = 'offline';
   let init;
   let setupMessage;
+  let activeThreads;
+
+  function syncActiveThreads(ids) {
+    activeThreads = ids;
+    for (const id of ids) {
+      const job = jobs.get(id);
+      if (job) job.appearedOnDisk = true;
+    }
+  }
+
+  function isVisible(job) {
+    return Boolean(job && (!activeThreads || activeThreads.has(job.id) ||
+      (!job.appearedOnDisk && job.firstTurnGraceUntil > Date.now())));
+  }
 
   try {
     const paths = readJson(config, []);
@@ -140,9 +154,9 @@ function createOfficeWork({ home, executable }) {
   function snapshot() {
     return {
       connection, setupMessage, projects: [...projects.values()].map(({ id, name }) => ({ id, name })),
-      jobs: [...jobs.values()].sort((a, b) => b.updatedAt - a.updatedAt).map(({ id, projectId, status, messages, updatedAt }) =>
+      jobs: [...jobs.values()].filter(isVisible).sort((a, b) => b.updatedAt - a.updatedAt).map(({ id, projectId, status, messages, updatedAt }) =>
         ({ id, projectId, status, messages, updatedAt })),
-      requests: [...requests].map(([id, entry]) => ({ ...entry.view, id, threadId: entry.params.threadId, sending: entry.sending })),
+      requests: [...requests].filter(([, entry]) => isVisible(jobs.get(entry.params.threadId))).map(([id, entry]) => ({ ...entry.view, id, threadId: entry.params.threadId, sending: entry.sending })),
     };
   }
 
@@ -267,7 +281,8 @@ function createOfficeWork({ home, executable }) {
   }
 
   async function apply(data) {
-    const job = jobs.get(data.threadId);
+    const stored = jobs.get(data.threadId);
+    const job = isVisible(stored) ? stored : undefined;
     if (data.action === 'respond') {
       const request = requests.get(data.requestId);
       if (!request || request.sending || connection !== 'ready' || job?.id !== request.params.threadId ||
@@ -298,14 +313,19 @@ function createOfficeWork({ home, executable }) {
     if (data.action === 'followup' && !job) throw new WorkError('이 사무실에 등록된 작업이 아니에요.', 404);
     if (job && data.action === 'followup') {
       await load(job);
-      await startTurn(job, data.prompt, await connect());
+      const client = await connect();
+      if (!isVisible(job)) throw new WorkError('Codex에서 이 채팅을 보관하거나 삭제했어요.', 409);
+      await startTurn(job, data.prompt, client);
       return { id: job.id };
     }
     const project = projects.get(data.projectId);
     if (!project) throw new WorkError('등록된 프로젝트를 선택해 주세요.');
     const client = await connect();
     const { thread } = await client.call('thread/start', { cwd: project.cwd });
-    const created = { id: thread.id, projectId: project.id, status: 'saved', messages: [], loaded: true, resumed: true, turn: null, updatedAt: Date.now() };
+    const created = {
+      id: thread.id, projectId: project.id, status: 'saved', messages: [], loaded: true,
+      resumed: true, turn: null, updatedAt: Date.now(), firstTurnGraceUntil: Date.now() + 30_000,
+    };
     jobs.set(created.id, created);
     try {
       persist();
@@ -329,7 +349,7 @@ function createOfficeWork({ home, executable }) {
     }
     return result;
   }
-  return { snapshot, action, stop: () => app?.stop() };
+  return { snapshot, action, syncActiveThreads, stop: () => app?.stop() };
 }
 
 module.exports = { createOfficeWork, WorkError };

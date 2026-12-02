@@ -2,12 +2,13 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtemp, mkdir, writeFile, readFile, rm } = require('node:fs/promises');
+const { mkdtemp, mkdir, writeFile, readFile, rename, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
 const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { createOfficeWork } = require('../office-work');
+const { createCodexCollector } = require('../codex-activity');
 
 async function until(read) {
   const deadline = Date.now() + 4000;
@@ -19,7 +20,7 @@ async function until(read) {
   throw new Error('기대한 App Server 상태가 전달되지 않았어요.');
 }
 
-test('handles questions and one-time approvals on the owning connection, then restores completed output', async t => {
+test('handles one-time decisions and keeps saved chats synchronized with local archive and deletion', async t => {
   const home = await mkdtemp(path.join(tmpdir(), 'office-work-test-'));
   const cwd = path.join(home, 'project');
   await mkdir(cwd);
@@ -61,4 +62,35 @@ test('handles questions and one-time approvals on the owning connection, then re
   t.after(() => restored.stop());
   await restored.action({ action: 'open', threadId, key: randomUUID() });
   assert.equal(restored.snapshot().jobs[0].messages[0].text, '복원된 결과');
+
+  const sessions = path.join(home, 'sessions');
+  const active = path.join(sessions, '2026', '12', '02');
+  const archive = path.join(home, 'archived_sessions');
+  await mkdir(active, { recursive: true });
+  await mkdir(archive);
+  const rollout = `rollout-2026-12-02T00-00-00-${threadId}.jsonl`;
+  const at = new Date().toISOString();
+  const line = JSON.stringify({ type: 'event_msg', timestamp: at, payload: { type: 'task_complete' } });
+  await writeFile(path.join(active, rollout), line + '\n');
+  const collect = createCodexCollector(sessions, restored.syncActiveThreads);
+  assert.equal((await collect()).length, 1);
+  assert.equal(restored.snapshot().jobs.length, 1);
+
+  await rename(path.join(active, rollout), path.join(archive, rollout));
+  assert.deepEqual(await collect(), []);
+  assert.deepEqual(restored.snapshot().jobs, []);
+  await assert.rejects(restored.action({ action: 'open', threadId, key: randomUUID() }), { status: 404 });
+
+  await rename(path.join(archive, rollout), path.join(active, rollout));
+  assert.equal((await collect()).length, 1);
+  assert.equal(restored.snapshot().jobs[0].id, threadId);
+
+  const unavailable = path.join(home, 'temporarily-unavailable');
+  await rename(sessions, unavailable);
+  await collect();
+  assert.equal(restored.snapshot().jobs.length, 1);
+  await rename(unavailable, sessions);
+  await rm(path.join(active, rollout));
+  assert.deepEqual(await collect(), []);
+  assert.deepEqual(restored.snapshot().jobs, []);
 });

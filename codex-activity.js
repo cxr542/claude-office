@@ -164,12 +164,12 @@ async function sessionFiles(folder, depth = 0) {
   try {
     entries = await readdir(folder, { withFileTypes: true });
   } catch (error) {
-    if (error.code === 'ENOENT') return [];
+    if (error.code === 'ENOENT') return depth === 0 ? null : [];
     throw error;
   }
 
   if (depth === 3) {
-    return entries.filter(entry => entry.isFile() && entry.name.endsWith('.jsonl'))
+    return entries.filter(entry => entry.isFile() && /\.jsonl(?:\.zst)?$/.test(entry.name))
       .map(entry => path.join(folder, entry.name));
   }
   const pattern = depth === 0 ? /^\d{4}$/ : /^\d{2}$/;
@@ -177,7 +177,7 @@ async function sessionFiles(folder, depth = 0) {
   return (await Promise.all(folders.map(entry => sessionFiles(path.join(folder, entry.name), depth + 1)))).flat();
 }
 
-function createCodexCollector(root) {
+function createCodexCollector(root, syncActiveThreads) {
   const files = new Map();
 
   async function readFile(filepath, id, cutoff) {
@@ -208,12 +208,16 @@ function createCodexCollector(root) {
   return async function collect(now = Date.now()) {
     const cutoff = now - DAY;
     const seen = new Set();
-    for (const filepath of await sessionFiles(root)) {
-      const id = path.basename(filepath).match(/^rollout-.*?([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})\.jsonl$/i)?.[1];
+    const activeIds = new Set();
+    const paths = await sessionFiles(root);
+    for (const filepath of paths || []) {
+      const id = path.basename(filepath).match(/^rollout-.*?([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})\.jsonl(?:\.zst)?$/i)?.[1];
       if (!id) continue;
       try {
         const stats = await lstat(filepath);
-        if (!stats.isFile() || stats.mtimeMs < cutoff) continue;
+        if (!stats.isFile()) continue;
+        activeIds.add(id);
+        if (!filepath.endsWith('.jsonl') || stats.mtimeMs < cutoff) continue;
         await readFile(filepath, id, cutoff);
         seen.add(filepath);
       } catch (error) {
@@ -232,6 +236,7 @@ function createCodexCollector(root) {
       const previous = tasks.get(session.id);
       if (!previous || previous.updatedAt < session.updatedAt) tasks.set(session.id, taskOf(session, now));
     }
+    if (paths) syncActiveThreads?.(activeIds);
     return [...tasks.values()].sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id));
   };
 }
