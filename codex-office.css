@@ -372,3 +372,43 @@ body[data-codex-office] {
   font-weight: 700;
   overflow-wrap: anywhere;
 }
+
+.work-usage {
+  margin-inline-start: auto;
+  color: #545977;
+  font-size: 11px;
+}
+
+.work-usage dl,
+.work-usage dl div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.work-usage dl {
+  gap: 4px 14px;
+  margin: 2px 0 0;
+}
+
+.work-usage dd {
+  margin: 0;
+  color: #282d58;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.work-usage small {
+  margin-inline-start: 5px;
+  color: #545977;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+@media (max-width: 530px) {
+  .work-usage {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}

@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const { createOfficeWork, WorkError } = require('./office-work');
+const { readCodexBarUsage } = require('./office-usage');
 const { createCodexCollector } = require('./codex-activity');
 
 function startCodexOffice() {
@@ -32,7 +33,7 @@ function startCodexOffice() {
     ['/codex-office.css', ['text/css', fs.readFileSync(path.join(__dirname, 'codex-office.css'))]],
   ]);
   const clients = new Set();
-  let state = { collector: 'starting', tasks: [] };
+  let state = { collector: 'starting', tasks: [], usage: { status: 'loading' } };
   let frame;
   const pack = snapshot => `event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`;
   const headers = {
@@ -129,17 +130,34 @@ function startCodexOffice() {
 
   async function scan() {
     try {
-      state = { collector: 'ready', tasks: await collect() };
+      const tasks = await collect();
+      state = { ...state, collector: 'ready', tasks };
     } catch (error) {
       state = { ...state, collector: 'unavailable' };
       if (frame !== pack(state)) console.error('Codex 기록을 읽지 못했어요.', error.code || error.name);
     }
+    publish();
+    setTimeout(scan, 2000);
+  }
+
+  function publish() {
     const updated = pack(state);
     if (frame !== updated) {
       frame = updated;
       send(frame);
     }
-    setTimeout(scan, 2000);
+  }
+
+  async function refreshUsage() {
+    try {
+      const usage = await readCodexBarUsage(process.env.CODEX_OFFICE_CODEXBAR_BIN);
+      state = { ...state, usage };
+    } catch (error) {
+      const status = error.code === 'ENOENT' ? 'missing' : 'unavailable';
+      state = { ...state, usage: { status } };
+    }
+    publish();
+    setTimeout(refreshUsage, 5 * 60 * 1000);
   }
 
   for (const signal of ['SIGINT', 'SIGTERM']) {
@@ -158,6 +176,7 @@ function startCodexOffice() {
   server.listen(port, '127.0.0.1', () => {
     console.log(`Codex AI 사무실을 열었어요. http://127.0.0.1:${server.address().port}`);
     scan();
+    void refreshUsage();
     setInterval(() => send(': ping\n\n'), 15000);
   });
 }

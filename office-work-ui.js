@@ -7,6 +7,14 @@ workPanel.innerHTML = `
   <header class="work-header">
     <h2 id="work-title">Codex 작업</h2>
     <p id="work-notice" role="status"></p>
+    <section class="work-usage" aria-label="Codex 남은 사용량">
+      <span>CodexBar · 남은 사용량</span>
+      <dl>
+        <div><dt>5시간</dt><dd id="work-usage-five">—</dd></div>
+        <div><dt>주간</dt><dd id="work-usage-weekly">—</dd></div>
+      </dl>
+      <p id="work-usage-status">조회 중</p>
+    </section>
   </header>
   <div class="work-grid">
     <section aria-labelledby="work-requests-title">
@@ -290,3 +298,17 @@ $('#work-follow').addEventListener('submit', event => {
 $('#work-stop').onclick = () => submitWork({ action: 'interrupt', threadId: selectedWork });
 void refreshWork();
 setInterval(refreshWork, 1000);
+
+document.addEventListener('office-usage', event => {
+  const usage = event.detail || {};
+  for (const [key, id] of [['fiveHour', '#work-usage-five'], ['weekly', '#work-usage-weekly']]) {
+    const limit = usage[key];
+    const value = $(id);
+    value.replaceChildren(document.createTextNode(limit ? `${limit.remaining}%` : '—'));
+    if (limit?.resetsAt) value.append(officeNode('small', `${displayTime(limit.resetsAt)} 초기화`));
+  }
+  $('#work-usage-status').textContent = {
+    loading: '조회 중', missing: '이 Mac에서 CodexBar를 찾을 수 없어요.',
+    unavailable: '현재 사용량을 읽을 수 없어요.', offline: '사무실 연결 끊김',
+  }[usage.status] || (usage.fiveHour && usage.weekly ? '' : '—는 CodexBar에 값이 없는 항목이에요.');
+});

@@ -234,17 +234,29 @@ motionButton.addEventListener('click', () => {
 reduceMotion.addEventListener('change', applyOfficeMotion);
 applyOfficeMotion();
 
-const stream = new EventSource('/events');
-stream.addEventListener('snapshot', event => {
-  const snapshot = JSON.parse(event.data);
-  tasks = snapshot.tasks;
-  connection = { starting: '연결 중', ready: '실시간 연결', unavailable: 'Codex 기록을 읽을 수 없어요' }[snapshot.collector];
-  renderOffice();
+let lastUsage;
+function showUsage(usage) {
+  const signature = JSON.stringify(usage);
+  if (signature === lastUsage) return;
+  lastUsage = signature;
+  document.dispatchEvent(new CustomEvent('office-usage', { detail: usage }));
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const stream = new EventSource('/events');
+  stream.addEventListener('snapshot', event => {
+    const snapshot = JSON.parse(event.data);
+    tasks = snapshot.tasks;
+    showUsage(snapshot.usage || { status: 'unavailable' });
+    connection = { starting: '연결 중', ready: '실시간 연결', unavailable: 'Codex 기록을 읽을 수 없어요' }[snapshot.collector];
+    renderOffice();
+  });
+  stream.onerror = () => {
+    showUsage({ status: 'offline' });
+    connection = '연결 끊김';
+    renderOffice();
+  };
 });
-stream.onerror = () => {
-  connection = '연결 끊김';
-  renderOffice();
-};
 
 function updateOfficeManagedJobs(snapshot) {
   const waiting = new Set(snapshot.requests.map(request => request.threadId));
