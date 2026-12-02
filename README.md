@@ -252,3 +252,27 @@ Claude Code는 대화 기록을 `~/.claude/projects/**.jsonl` 에 남겨요. 클
 ## 📄 라이선스
 
 [MIT](LICENSE) © 2026 TOPLAIN SOFT — 자유롭게 쓰고 고치고 나눠도 돼요. 원작자 표기만 남겨 주세요.
+
+## Codex 전용 AI 사무실
+
+Mac에서 Codex 앱과 CLI의 프로젝트별 작업 상태를 보려면 저장소 폴더에서 실행하세요.
+
+```bash
+node server.js --codex-only
+```
+
+[이 Mac의 AI 사무실](http://127.0.0.1:4778/)을 열거나 cxr542 포털의 **AI 사무실**에서 이동하세요. 종료하려면 서버를 실행한 터미널에서 `Ctrl+C`를 누르세요.
+
+기본 입력은 `~/.codex/sessions`입니다. `CODEX_HOME` 또는 `CODEX_SESSIONS_DIR`을 사용 중이면 해당 위치를 따릅니다. 업무 일지는 최근 24시간의 활동 유형과 시각을 표시합니다. 세션의 문장, 명령 인자와 도구 출력은 표시 대상에서 제외합니다. Codex 전용 서버는 Mac의 로컬 주소에서만 연결을 받고 Claude 기록과 설정에는 접근하지 않습니다.
+
+### 사무실에서 작업 요청하기
+
+`~/.codex/office/projects.json`에 작업할 폴더의 절대 경로를 JSON 배열로 저장한 뒤 사무실을 다시 시작하세요.
+
+```json
+["/Users/me/Development/my-project"]
+```
+
+Codex가 설치되어 있고 CLI에서 로그인할 수 있어야 합니다. 첫 요청 때 로컬 Codex App Server가 시작됩니다. **내가 처리할 일**에서 질문에 답하고 건별 승인 또는 거절을 선택하세요. **사무실 채팅**에서 결과와 후속 요청을 확인할 수 있어요. 프로젝트를 하나만 등록하면 새 작업 화면에서 자동으로 사용합니다.
+
+사무실에서 시작한 작업은 같은 폴더의 `threads.json`에 채팅 ID와 프로젝트 정보가 저장됩니다. 요청과 응답 내역은 Codex의 저장 기록에서 다시 읽습니다. 승인 세부 내용은 사무실의 로컬 화면에서만 확인할 수 있어요. Codex 설치 위치가 PATH에 없으면 `CODEX_OFFICE_CODEX_BIN`에 실행 파일 경로를 지정하세요.

@@ -2,6 +2,11 @@
 // 클로드 오피스 — Claude Code 세션 기록(~/.claude/projects/**.jsonl)을 따라 읽어서
 // 브라우저 속 사무실 캐릭터를 움직이는 로컬 서버. 설치할 패키지 없음, 토큰 사용 없음.
 'use strict';
+
+if (process.argv.includes('--codex-only')) {
+  require('./codex-office-server').startCodexOffice();
+  return;
+}
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
