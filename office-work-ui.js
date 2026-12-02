@@ -1,5 +1,20 @@
 'use strict';
 
+const replyMarkdown = window.markdownit({ html: false, breaks: true });
+replyMarkdown.renderer.rules.image = (tokens, index) => replyMarkdown.utils.escapeHtml(tokens[index].content);
+replyMarkdown.renderer.rules.link_open = (tokens, index, options, env, renderer) => {
+  const token = tokens[index];
+  const href = token.attrGet('href');
+  if (/^https?:\/\//i.test(href)) {
+    token.attrSet('target', '_blank');
+    token.attrSet('rel', 'noopener noreferrer');
+  } else {
+    const hrefIndex = token.attrIndex('href');
+    if (hrefIndex >= 0) token.attrs.splice(hrefIndex, 1);
+  }
+  return renderer.renderToken(tokens, index, options);
+};
+
 const controlToken = document.querySelector('meta[name="office-control-token"]').content;
 const workPanel = officeNode('section', '', 'work-panel');
 workPanel.setAttribute('aria-labelledby', 'work-title');
@@ -244,14 +259,19 @@ function renderWork() {
     if ($('#work-state').textContent !== stateLabel) $('#work-state').textContent = stateLabel;
     const signature = JSON.stringify(job.messages);
     if (messages.dataset.messages !== signature) {
-      const follow = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 24;
+      const previousScroll = messages.scrollTop;
+      const follow = messages.scrollHeight - previousScroll - messages.clientHeight < 24;
       messages.dataset.messages = signature;
       messages.replaceChildren(...job.messages.map(message => {
         const row = officeNode('article');
-        row.append(officeNode('strong', message.role === 'user' ? '내 요청' : 'Codex'), officeNode('p', message.text));
+        const isReply = message.role === 'assistant';
+        const body = officeNode('div', '', isReply ? 'work-reply' : 'work-request-text');
+        if (isReply) body.innerHTML = replyMarkdown.render(message.text || '');
+        else body.textContent = message.text;
+        row.append(officeNode('strong', isReply ? 'Codex' : '내 요청', 'work-message-author'), body);
         return row;
       }));
-      if (follow) messages.scrollTop = messages.scrollHeight;
+      messages.scrollTop = follow ? messages.scrollHeight : previousScroll;
     }
     const active = ['starting', 'working', 'stopping'].includes(job.status);
     $('#work-stop').hidden = !active;

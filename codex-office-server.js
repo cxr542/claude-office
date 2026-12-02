@@ -24,11 +24,12 @@ function startCodexOffice() {
     .replace('</head>', '<link rel="stylesheet" href="/codex-office.css">\n</head>')
     .replace('</head>', `<meta name="office-control-token" content="${token}">\n</head>`)
     .replace('<body>', '<body data-codex-office>')
-    .replace('</body>', '<script src="/codex-office.js"></script>\n<script src="/office-work-ui.js"></script>\n</body>');
+    .replace('</body>', '<script src="/codex-office.js"></script>\n<script src="/vendor/markdown-it.min.js"></script>\n<script src="/office-work-ui.js"></script>\n</body>');
   const assets = new Map([
     ['/', ['text/html', html]],
     ['/index.html', ['text/html', html]],
     ['/codex-office.js', ['text/javascript', fs.readFileSync(path.join(__dirname, 'codex-office.js'))]],
+    ['/vendor/markdown-it.min.js', ['text/javascript', fs.readFileSync(path.join(__dirname, 'vendor', 'markdown-it.min.js'))]],
     ['/office-work-ui.js', ['text/javascript', fs.readFileSync(path.join(__dirname, 'office-work-ui.js'))]],
     ['/codex-office.css', ['text/css', fs.readFileSync(path.join(__dirname, 'codex-office.css'))]],
   ]);

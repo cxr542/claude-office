@@ -412,3 +412,75 @@ body[data-codex-office] {
     margin-inline-start: 0;
   }
 }
+
+#work-messages {
+  max-height: 24rem;
+}
+
+.work-message-author {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.work-request-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.work-reply {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+#work-messages .work-reply p {
+  white-space: normal;
+}
+
+#work-messages .work-reply > * + * {
+  margin-block-start: .65em;
+}
+
+.work-reply :is(ul, ol) {
+  margin-block-end: 0;
+  padding-inline-start: 1.5em;
+}
+
+.work-reply li + li {
+  margin-block-start: .25em;
+}
+
+.work-reply pre,
+.work-reply blockquote {
+  padding: 8px 10px;
+  background: #e9ebf8;
+  border-radius: 6px;
+}
+
+.work-reply pre {
+  white-space: pre;
+}
+
+.work-reply blockquote {
+  margin-inline: 0;
+}
+
+.work-reply code {
+  font-size: .92em;
+}
+
+.work-reply a[href] {
+  color: #3d4291;
+}
+
+.work-reply table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.work-reply :is(th, td) {
+  padding: 4px 8px;
+  border: 1px solid #c9cce2;
+  text-align: start;
+}
