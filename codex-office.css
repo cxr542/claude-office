@@ -605,3 +605,18 @@ body[data-codex-office] {
   -webkit-line-clamp: 2;
   overflow: hidden;
 }
+
+.office-session-badge {
+  width: fit-content;
+  padding: 2px 7px;
+  border: 1px solid #f3cf99;
+  border-radius: 999px;
+  background: #fff1dd;
+  color: #8b430e;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+[data-codex-office] #rail .needs-approval button {
+  border-inline-start: 3px solid #bd771e;
+}

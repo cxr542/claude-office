@@ -44,10 +44,12 @@ test('handles one-time decisions and keeps saved chats synchronized with local a
   await assert.rejects(act('respond', { requestId: question.id, answers: { question: '내 답변' } }), { status: 409 });
   const command = await pending('approval');
   assert.match(command.details[0], /echo fixture/);
+  assert.equal(work.snapshot().jobs[0].waitingForApproval, true);
   await assert.rejects(act('respond', { requestId: command.id, decision: 'acceptForSession' }), { status: 409 });
   await act('respond', { requestId: command.id, decision: 'accept' });
   const file = await until(() => work.snapshot().requests.find(request => request.title === '파일 변경'));
   assert.deepEqual(file.details, ['/fixture/file.txt']);
+  assert.equal(work.snapshot().jobs[0].waitingForApproval, false);
   await act('respond', { requestId: file.id, decision: 'decline' });
   const permissions = await until(() => work.snapshot().requests.find(request => request.title === '권한 요청'));
   await act('respond', { requestId: permissions.id, decision: 'accept' });
